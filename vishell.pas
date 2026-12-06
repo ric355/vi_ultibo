@@ -25,6 +25,11 @@ function ultibo_vi_write(Data: PByte; Length: LongWord): LongInt; cdecl;
 function ultibo_vi_get_screen_size(Rows, Columns: PLongWord): LongInt; cdecl;
   public name 'ultibo_vi_get_screen_size';
 
+(* Codex diagnostic function; not needed in release
+function ultibo_vi_debug(Message: PAnsiChar): LongInt; cdecl;
+  public name 'ultibo_vi_debug';
+*)
+
 var
   ViCommand : TViShellCommand;
 
@@ -32,6 +37,7 @@ implementation
 
 uses
   services,
+  platform,
   remoteshell,
   winsock2;
 
@@ -89,6 +95,17 @@ begin
   Result := 0;
 end;
 
+(*
+Codex diagnostic function; not needed in release.
+function ultibo_vi_debug(Message: PAnsiChar): LongInt; cdecl;
+  public name 'ultibo_vi_debug';
+var
+  outputmessage : string;
+begin
+  outputmessage := strpas(pchar(Message));
+  loggingoutputex(0, 0, 'vitag', outputmessage);
+end;
+*)
 
 constructor TViShellCommand.Create;
 begin
