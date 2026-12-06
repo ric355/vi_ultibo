@@ -1,6 +1,7 @@
 unit vishell;
 
 {$mode ObjFPC}{$H+}
+{$linklib libvi.a}
 
 interface
 
@@ -23,6 +24,9 @@ function ultibo_vi_write(Data: PByte; Length: LongWord): LongInt; cdecl;
 
 function ultibo_vi_get_screen_size(Rows, Columns: PLongWord): LongInt; cdecl;
   public name 'ultibo_vi_get_screen_size';
+
+var
+  ViCommand : TViShellCommand;
 
 implementation
 
@@ -128,7 +132,9 @@ begin
 end;
 
 initialization
-  ShellRegisterCommand(TViShellCommand.Create);
+
+    ViCommand := TViShellCommand.Create;
+    ShellRegisterCommand(ViCommand);
 
 end.
 
