@@ -27,6 +27,15 @@
 
 #ifndef LIBUXRE_REGEX_H
 #define LIBUXRE_REGEX_H
+
+#ifdef VI_LIBRARY
+/* This regex implementation is private to the vi library. */
+#define regcomp	vi_regcomp
+#define regexec	vi_regexec
+#define regerror	vi_regerror
+#define regfree	vi_regfree
+#endif
+
 /*	from unixsrc:usr/src/common/head/regex.h /main/uw7_nj/1	*/
 
 #include <sys/types.h>	/* really only want [s]size_t */

@@ -81,6 +81,9 @@ static char sccsid[] = "@(#)ex_tty.c	1.29 (gritter) 2/17/05";
 
 #include "ex.h"
 #include "ex_tty.h"
+#ifdef VI_LIBRARY
+#include "vi_port.h"
+#endif
 
 int ATTN = DELETE;
 
@@ -94,6 +97,12 @@ int ATTN = DELETE;
 void 
 gettmode(void)
 {
+#ifdef VI_LIBRARY
+	ospeed = B9600;
+	normf = tty;
+	NONL = 0;
+	ATTN = DELETE;
+#else
 	speed_t pospeed;
 
 	if (tcgetattr(1, &tty) < 0) {
@@ -124,6 +133,7 @@ gettmode(void)
 		GT = 0;
 	NONL = (tty.c_oflag & ONLCR) == 0;
 	ATTN = tty.c_cc[VINTR];
+#endif
 }
 
 char *xPC;
@@ -185,6 +195,7 @@ setterm(char *type)
 	if (IC && EI==NULL) EI="";
 	if (!GT) BT=NULL;	/* If we can't tab, we can't backtab either */
 
+#ifndef VI_LIBRARY
 #ifdef	TIOCLGET
 #define	HAS_JOB_CONTROL
 #endif
@@ -231,6 +242,7 @@ setterm(char *type)
 		}
 	}
 #endif	/* HAS_JOB_CONTROL */
+#endif /* !VI_LIBRARY */
 
 	if (CM != 0) {
 		if (tgoto(CM, 2, 2)[0] == 'O')	/* OOPS */
@@ -265,10 +277,25 @@ void
 setsize(void)
 {
 	register int l, i;
+#ifdef VI_LIBRARY
+	unsigned int rows, columns;
+#else
 #ifdef	TIOCGWINSZ
 	struct winsize win;
 #endif
+#endif
 
+#ifdef VI_LIBRARY
+	if (ultibo_vi_get_screen_size(&rows, &columns) == 0 &&
+			rows > 0 && rows <= 32767 &&
+			columns > 0 && columns <= 32767) {
+		TLINES = (short)rows;
+		TCOLUMNS = (short)columns;
+	} else {
+		TLINES = 24;
+		TCOLUMNS = 80;
+	}
+#else
 	char *e;
 
 #ifdef	TIOCGWINSZ
@@ -297,6 +324,7 @@ setsize(void)
 #endif
 			TLINES = tgetnum("li");
 	}
+#endif
 	i = TLINES;
 	if (TLINES <= 5)
 		TLINES = 24;

@@ -83,11 +83,58 @@ static char sccsid[] = "@(#)ex_unix.c	1.16 (gritter) 11/23/04";
 #include "ex_temp.h"
 #include "ex_tty.h"
 #include "ex_vis.h"
+#ifndef VI_LIBRARY
 #include <sys/wait.h>
+#endif
 
 /*
  * Unix escapes, filtering
  */
+
+#ifdef VI_LIBRARY
+
+void
+unix0(int warn)
+{
+	(void)warn;
+	error("Shell commands are unavailable");
+}
+
+struct termios
+unixex(char *opt, char *up, int newstdin, int mode)
+{
+	(void)opt;
+	(void)up;
+	(void)newstdin;
+	(void)mode;
+	error("Shell commands are unavailable");
+	return (tty);
+}
+
+void
+unixwt(int c, struct termios f)
+{
+	(void)c;
+	(void)f;
+}
+
+void
+filter(register int mode)
+{
+	(void)mode;
+	error("Shell filters are unavailable");
+}
+
+void
+recover(void)
+{
+	error("Recovery is unavailable");
+}
+
+void waitfor(void) { }
+void revocer(void) { }
+
+#else
 
 /*
  * First part of a shell escape,
@@ -448,3 +495,5 @@ revocer(void)
 	else
 		change();
 }
+
+#endif /* !VI_LIBRARY */

@@ -151,7 +151,20 @@ dumbness:
 		*--p = j % 10 | '0';
 	tfile = creat(tfname, 0600);
 #else
+#ifdef VI_LIBRARY
+	{
+		size_t pathlen = strlen(tfname);
+
+		if (pathlen != 0 && tfname[pathlen - 1] != '/' &&
+		    tfname[pathlen - 1] != '\\') {
+			tfname[pathlen++] = '\\';
+			tfname[pathlen] = '\0';
+		}
+		ignore(strcat(tfname, "ExXXXXXXXXXX"));
+	}
+#else
 	ignore(strcat(tfname, "/ExXXXXXXXXXX"));
+#endif
 	tfend = strend(tfname);
 	do {
 		for (p = tfend, i = 10, j = mypid + attempts;
@@ -183,13 +196,22 @@ cleanup(bool all)
 		putpad(TE);
 		flush();
 	}
+	/*
+	 * Ultibo's FAT filesystem may not delete an open file.  Close the
+	 * temporary files before unlinking them; POSIX permits the reverse
+	 * order, but that can leave empty Ex* files behind on FAT.
+	 */
+	if (tfile >= 0) {
+		close(tfile);
+		tfile = -1;
+	}
 	if (havetmp)
 		unlink(tfname);
 	havetmp = 0;
 	if (all && rfile >= 0) {
-		unlink(rfname);
 		close(rfile);
 		rfile = -1;
+		unlink(rfname);
 	}
 }
 
@@ -366,7 +388,11 @@ synctmp(void)
 	if (oblock != -1)
 		blkio(oblock, obuff, (ssize_t(*)())write);
 	time(&H.Time);
+#ifdef VI_LIBRARY
+	uid = 0;
+#else
 	uid = getuid();
+#endif
 	*zero = (line) H.Time;
 	up = blocks + LBLKS;
 	for (a = zero, bp = blocks; a <= dol; a += BUFSIZ / sizeof *a, bp++) {

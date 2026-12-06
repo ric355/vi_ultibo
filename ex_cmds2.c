@@ -297,6 +297,18 @@ fixol(void)
 		if (state == ONEOPEN || state == HARDOPEN)
 			outline = destline = 0;
 		Outchar = vputchar;
+#ifdef VI_LIBRARY
+		/* Enter visual mode immediately on the first screen transition. */
+		if (vi_starting) {
+			if (inopen && state == VISUAL) {
+				/* Follow the normal continuation path without waiting. */
+				Peekkey = '\n';
+				vcontin(1);
+			} else
+				vcontin(0);
+			vi_starting = 0;
+		} else
+#endif
 		vcontin(1);
 	} else {
 		if (destcol)
@@ -616,6 +628,9 @@ vcontin(bool ask)
 			return;
 		}
 		if (ask) {
+#ifdef VI_LIBRARY
+			if (!vi_starting)
+#endif
 			merror(catgets(catd, 1, 38,
 					"[Hit return to continue] "));
 			flush();

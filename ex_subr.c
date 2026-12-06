@@ -1013,6 +1013,10 @@ int
 preserve(void)
 {
 
+#ifdef VI_LIBRARY
+	/* Crash recovery requires a separate process, which Ultibo does not use. */
+	return (0);
+#else
 #ifdef INCORB
 	tflush();
 #endif
@@ -1030,12 +1034,18 @@ preserve(void)
 	if (rpid == pid && status == 0)
 		return (1);
 	return (0);
+#endif /* !VI_LIBRARY */
 }
 
 int 
 exitex(int i)
 {
 
+#ifdef VI_LIBRARY
+	if (failed != 0 && i == 0)
+		i = failed;
+	return vi_library_exit(i);
+#else
 # ifdef TRACE
 	if (trace)
 		fclose(trace);
@@ -1045,6 +1055,7 @@ exitex(int i)
 	_exit(i);
 	/*NOTREACHED*/
 	return 0;
+#endif
 }
 
 #ifdef SIGTSTP

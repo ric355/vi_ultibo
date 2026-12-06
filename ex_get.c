@@ -81,6 +81,9 @@ static char sccsid[] = "@(#)ex_get.c	1.17 (gritter) 2/17/05";
 
 #include "ex.h"
 #include "ex_tty.h"
+#ifdef VI_LIBRARY
+#include "vi_port.h"
+#endif
 
 /*
  * Input routines for command mode.
@@ -127,11 +130,31 @@ top:
 	}
 	flush();
 	if (intty) {
+#ifdef VI_LIBRARY
+		for (c = 0; c < sizeof in_line - 4; c++) {
+			int ch = ultibo_vi_read_key();
+
+			if (ch < 0)
+				break;
+			if (ch == '\r')
+				ch = '\n';
+			in_line[c] = ch;
+			if (ch == '\n' || ch == '\r')
+				break;
+		}
+		if (c == 0 && in_line[0] != '\n' && in_line[0] != '\r')
+			return (lastc = EOF);
+		if (in_line[c] == '\n' || in_line[c] == '\r')
+			c++;
+		else
+			in_line[c++] = CTRL('d');
+#else
 		c = read(0, in_line, sizeof in_line - 4);
 		if (c < 0)
 			return (lastc = EOF);
 		if (c == 0 || in_line[c-1] != '\n')
 			in_line[c++] = CTRL('d');
+#endif
 		if (in_line[c-1] == '\n')
 			noteinp();
 		in_line[c] = 0;

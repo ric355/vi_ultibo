@@ -321,6 +321,9 @@ toopen:
 		vcontext(dot, c);
 		vnline(NOSTR);
 	}
+#ifdef VI_LIBRARY
+	vi_starting = 0;
+#endif
 	vmain();
 	Command = "visual";
 	ovend(f);

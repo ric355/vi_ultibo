@@ -82,6 +82,9 @@ static char sccsid[] = "@(#)ex_vget.c	1.29 (gritter) 2/15/05";
 #include "ex.h"
 #include "ex_tty.h"
 #include "ex_vis.h"
+#ifdef VI_LIBRARY
+#include "vi_port.h"
+#endif
 
 /*
  * Input routines for open/visual.
@@ -133,6 +136,31 @@ short	precbksl;
 JMP_BUF	readbuf;
 int	doingread = 0;
 
+#ifdef VI_LIBRARY
+static int
+vi_read_key(void)
+{
+	static int skip_lf;
+	int c;
+
+	for (;;) {
+		c = ultibo_vi_read_key();
+		if (c < 0)
+			return c;
+		if (skip_lf) {
+			skip_lf = 0;
+			if (c == '\n')
+				continue;
+		}
+		if (c == '\r') {
+			skip_lf = 1;
+			return '\n';
+		}
+		return c;
+	}
+}
+#endif
+
 static int
 readwc(int fd, int *cp)
 {
@@ -160,21 +188,42 @@ readwc(int fd, int *cp)
 			return -1;
 		}
 		if (i == 0) {
+#ifdef VI_LIBRARY
+			c = vi_read_key();
+			if (c < 0) {
+				pend[idx] = pcur[idx] = NULL;
+				return 0;
+			}
+			b = c;
+#else
 			if ((c = read(fd, &b, 1)) <= 0) {
 				pend[idx] = pcur[idx] = NULL;
 				return c;
 			}
+#endif
 			pbuf[idx][i++] = b;
 		}
 		if (pbuf[idx][0] & 0200) {
 			sz = 1;
 			while ((sz = mbrtowc(&wc, pbuf[idx], i, &state[idx]))
 					== (size_t)-2 && i < mb_cur_max) {
+#ifdef VI_LIBRARY
+				c = vi_read_key();
+				if (c < 0) {
+					incompl[idx] = 1;
+					break;
+				} else
+					b = c;
+#else
 				if ((c = read(fd, &b, 1)) <= 0) {
 					incompl[idx] = 1;
 					break;
 				} else
 					pbuf[idx][i++] = b;
+#endif
+#ifdef VI_LIBRARY
+				pbuf[idx][i++] = b;
+#endif
 				memset(&state[idx], 0, sizeof state[idx]);
 			}
 			if (sz == (size_t)-2 || sz == (size_t)-1 ||
@@ -199,7 +248,15 @@ readwc(int fd, int *cp)
 	} else
 #endif	/* MB */
 	{
+#ifdef VI_LIBRARY
+		c = vi_read_key();
+		if (c >= 0)
+			b = c;
+		else
+			c = 0;
+#else
 		c = read(fd, &b, 1);
+#endif
 		*cp = b;
 		return c;
 	}
@@ -277,6 +334,11 @@ again:
 		error(catgets(catd, 1, 222, "Input read error"));
 	}
 	c = ch & TRIM;
+#ifdef VI_LIBRARY
+	/* Telnet clients commonly send DEL for Backspace; keep it in vi. */
+	if (c == DELETE)
+		c = CTRL('h');
+#endif
 #ifdef BEEHIVE
 	if (XB && slevel==0 && c == ESCAPE) {
 		if (readwc(0, &Peek2key) < 1)

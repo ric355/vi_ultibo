@@ -87,6 +87,10 @@ static char sccsid[] = "@(#)ex.c	1.36 (gritter) 2/13/05";
 #include "ex_argv.h"
 #include "ex_temp.h"
 #include "ex_tty.h"
+#ifdef VI_LIBRARY
+#include "ex_vis.h"
+#include "vi_port.h"
+#endif
 
 #ifdef TRACE
 char	tttrace[]	= { '/','d','e','v','/','t','t','y','x','x',0 };
@@ -200,6 +204,10 @@ tailpath(register char *p)
 int 
 iownit(char *file)
 {
+#ifdef VI_LIBRARY
+	(void)file;
+	return 0;
+#else
 	struct stat sb;
 
 	if (*file == '.' && value(EXRC) == 0)
@@ -213,11 +221,17 @@ iownit(char *file)
 	if (sb.st_mode & (S_IWOTH | S_IWGRP))
 		return 0;
 	return 1;
+#endif
 }
 
 shand 
 setsig(int signum, shand handler)
 {
+#ifdef VI_LIBRARY
+	(void)signum;
+	(void)handler;
+	return SIG_DFL;
+#else
 	struct sigaction nact, oact;
 
 	nact.sa_handler = handler;
@@ -237,6 +251,7 @@ setsig(int signum, shand handler)
 	if (sigaction(signum, &nact, &oact) != 0)
 		return SIG_ERR;
 	return oact.sa_handler;
+#endif
 }
 
 /*
@@ -269,8 +284,8 @@ init(void)
  * there is a 'd' in our name.  For edit we just diddle options;
  * for vi we actually force an early visual command.
  */
-int 
-main(register int ac, register char *av[])
+static int
+ex_main(register int ac, register char *av[])
 {
 #ifndef VMUNIX
 	char *erpath = EXSTRINGS;
@@ -290,7 +305,7 @@ main(register int ac, register char *av[])
 	/*
 	 * Initialize the built-in memory allocator.
 	 */
-#ifdef	VMUNIX
+#if defined(VMUNIX) && !defined(VI_LIBRARY)
 	poolsbrk(0);
 #endif
 
@@ -537,6 +552,10 @@ argend:
 	 * Otherwise set the remembered file name to the first argument
 	 * file name so the "recover" initial command will find it.
 	 */
+#ifdef VI_LIBRARY
+	if (recov)
+		error("Recovery is unavailable");
+#else
 	if (recov) {
 		if (ac == 0) {
 			ppid = 0;
@@ -548,6 +567,7 @@ argend:
 		safecp(savedfile, *av++, sizeof savedfile, "Filename too long");
 		ac--;
 	}
+#endif /* !VI_LIBRARY */
 
 	/*
 	 * Initialize the argument list.
@@ -563,7 +583,11 @@ argend:
 	 */
 	if (setexit() == 0) {
 		setrupt();
+#ifdef VI_LIBRARY
+		intty = 1;
+#else
 		intty = isatty(0);
+#endif
 		value(PROMPT) = intty;
 		if ((cp = getenv("SHELL")) != NULL && *cp != '\0')
 			safecp(shell, cp, sizeof shell, "$SHELL too long");
@@ -571,11 +595,16 @@ argend:
 			setterm("dumb");
 		else {
 			gettmode();
+#ifdef VI_LIBRARY
+			setterm("ultibo");
+#else
 			if ((cp = getenv("TERM")) != 0 && *cp) {
 				setterm(cp);
 			}
+#endif
 		}
 	}
+#ifndef VI_LIBRARY
 	if (setexit() == 0) {
 		/*
 		 * This is necessary because 'if (setexit() == 0 && !fast)'
@@ -617,6 +646,7 @@ argend:
 		if (iownit(".exrc"))
 			source(".exrc", 1);
 	}
+#endif
 skip:	init();	/* moved after prev 2 chunks to fix directory option */
 
 	/*
@@ -632,6 +662,22 @@ skip:	init();	/* moved after prev 2 chunks to fix directory option */
 			globp = ivis ? "tag" : "tag|p";
 		else if (argc)
 			globp = "next";
+#ifdef VI_LIBRARY
+		/* Load the requested file before visual mode initializes its screen. */
+		if (ivis) {
+			if (globp) {
+				inglobal = 1;
+				commands(1, 1);
+				inglobal = 0;
+			}
+			initev = NULL;
+			globp = NULL;
+		} else if (globp) {
+			inglobal = 1;
+			commands(1, 1);
+			inglobal = 0;
+		}
+#else
 		if (ivis)
 			initev = globp;
 		else if (globp) {
@@ -639,6 +685,7 @@ skip:	init();	/* moved after prev 2 chunks to fix directory option */
 			commands(1, 1);
 			inglobal = 0;
 		}
+#endif
 	}
 
 	/*
@@ -676,3 +723,89 @@ skip:	init();	/* moved after prev 2 chunks to fix directory option */
 	/*NOTREACHED*/
 	return 0;
 }
+
+#ifndef VI_LIBRARY
+int
+main(register int ac, register char *av[])
+{
+	return ex_main(ac, av);
+}
+#endif
+
+#ifdef VI_LIBRARY
+static JMP_BUF vi_exitlab;
+static int vi_exit_active;
+static int vi_exit_status;
+int vi_starting;
+
+int
+vi(const char *filename)
+{
+	char *av[3];
+	static char vi_name[] = "vi";
+	static char termcap[] =
+		"ultibo|Ultibo ANSI terminal:"
+		"co#80:li#24:am:bs:"
+		"cl=\\E[H\\E[2J:cd=\\E[J:ce=\\E[K:"
+		"cm=\\E[%i%d;%dH:up=\\E[A:do=\\E[B:"
+		"nd=\\E[C:le=\\E[D:ho=\\E[H:"
+		"ku=\\EOA:kd=\\EOB:kr=\\EOC:kl=\\EOD:"
+		"al=\\E[L:dl=\\E[M:ic=\\E[@:dc=\\E[P:"
+		"sr=\\EM:sf=\\ED:"
+		"ks=\\E[?1h\\E=:ke=\\E[?1l\\E>:"
+		"vs=\\E[?7h:ve=\\E[?7h:";
+
+	if (vi_exit_active)
+		return 1;
+	/* ex normally starts once per process; reset session state for shell reuse. */
+	inopen = 0;
+	inglobal = 0;
+	inappend = 0;
+	intty = 0;
+	hush = 0;
+	globp = NULL;
+	initev = NULL;
+	input = NULL;
+	peekc = 0;
+	setlastchar('\n');
+	seenprompt = 0;
+	recov = 0;
+	tflag = 0;
+	firstpat = NULL;
+	firstln = 0;
+	pfast = 0;
+	normtty = 0;
+	vcatch = 0;
+	bastate = state = VISUAL;
+	tline = 0;
+	/* A missing filename means a new, unnamed buffer. */
+	savedfile[0] = '\0';
+	altfile[0] = '\0';
+	file[0] = '\0';
+	setoutt();
+	Putchar = normchar;
+	Pline = normline;
+	if (setenv("TERMCAP", termcap, 1) != 0)
+		return 1;
+	av[0] = vi_name;
+	av[1] = (char *)((filename != NULL && *filename != '\0')
+			? filename : NULL);
+	av[2] = NULL;
+	vi_exit_status = 0;
+	vi_starting = 1;
+	vi_exit_active = 1;
+	if (SETJMP(vi_exitlab) == 0)
+		(void)ex_main(av[1] != NULL ? 2 : 1, av);
+	vi_exit_active = 0;
+	return vi_exit_status;
+}
+
+int
+vi_library_exit(int status)
+{
+	vi_exit_status = status;
+	if (vi_exit_active)
+		LONGJMP(vi_exitlab, 1);
+	return status;
+}
+#endif

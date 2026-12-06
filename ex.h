@@ -125,6 +125,16 @@
 #include <signal.h>
 #include <setjmp.h>
 
+#ifdef VI_LIBRARY
+/* The shell owns job control and resize notifications for this editor. */
+#ifdef SIGTSTP
+#undef SIGTSTP
+#endif
+#ifdef SIGWINCH
+#undef SIGWINCH
+#endif
+#endif
+
 #include <stdarg.h>
 #include <string.h>
 #include <stdlib.h>
@@ -140,11 +150,15 @@
 #include <wctype.h>
 #endif
 
+#ifdef VI_LIBRARY
+#include "vi_termios_compat.h"
+#else
 #include <termios.h>
+#endif
 #include <fcntl.h>
 #include <unistd.h>
 #include <limits.h>
-#ifndef	TIOCGWINSZ
+#if !defined(TIOCGWINSZ) && !defined(VI_LIBRARY)
 #include <sys/ioctl.h>
 #endif
 
@@ -267,14 +281,38 @@ typedef	short	bbloc;
 #undef	putchar
 #endif
 
+#ifdef VI_LIBRARY
+/* Keep private editor implementations from interposing on application APIs. */
+#define printf		vi_printf
+#define vprintf		vi_vprintf
+#define getchar		vi_getchar
+#define putchar		vi_putchar
+#define regcomp		vi_regcomp
+#define regexec		vi_regexec
+#define regerror	vi_regerror
+#define regfree		vi_regfree
+#define tgetent		vi_tgetent
+#define tgetflag	vi_tgetflag
+#define tgetnum		vi_tgetnum
+#define tgetstr		vi_tgetstr
+#define tgoto		vi_tgoto
+#define tputs		vi_tputs
+#endif
+
 #define	NULL	0
 #define	EOF	-1
 
 #endif	/* !TRACE */
 
+#ifdef VI_LIBRARY
+typedef	jmp_buf		JMP_BUF;
+#define	SETJMP(a)	setjmp(a)
+#define	LONGJMP(a, b)	longjmp(a, b)
+#else
 typedef	sigjmp_buf	JMP_BUF;
 #define	SETJMP(a)	sigsetjmp(a, 1)
 #define	LONGJMP(a, b)	siglongjmp(a, b)
+#endif
 
 #ifndef	MAXBSIZE
 #define	MAXBSIZE	8192	/* Same as in 4.2BSD */

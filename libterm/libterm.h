@@ -48,6 +48,16 @@
  */
 #define	TCBUFSIZE	2048
 
+#ifdef VI_LIBRARY
+/* These termcap routines are private to the vi library. */
+#define tgetent	vi_tgetent
+#define tgetnum	vi_tgetnum
+#define tgetflag	vi_tgetflag
+#define tgetstr	vi_tgetstr
+#define tgoto	vi_tgoto
+#define tputs	vi_tputs
+#endif
+
 int tgetent(char *, const char *);
 int tgetnum(char *);
 int tgetflag(char *);

@@ -82,6 +82,9 @@ static char sccsid[] = "@(#)ex_put.c	1.32 (gritter) 2/17/05";
 #include "ex.h"
 #include "ex_tty.h"
 #include "ex_vis.h"
+#ifdef VI_LIBRARY
+#include "vi_port.h"
+#endif
 
 /*
  * Terminal driving and line formatting routines.
@@ -856,6 +859,18 @@ fgoto(void)
 	}
 	if (destline < outline && !(CA && !holdcm || UP != NOSTR))
 		destline = outline;
+#ifdef VI_LIBRARY
+	/*
+	 * Telnet ANSI terminals support absolute cursor addressing.  Prefer it
+	 * over plod()'s LF/backspace optimization: a line feed at the bottom of
+	 * the client viewport scrolls the screen, which can move the file image
+	 * off-screen while filling unused rows with '~'.
+	 */
+	if (CA && !holdcm)
+		tputs(tgoto(CM, destcol, destline), 0, putch);
+	else
+		plod(0);
+#else
 	if (CA && !holdcm)
 		if (plod(costCM) > 0)
 			plod(0);
@@ -863,6 +878,7 @@ fgoto(void)
 			tputs(tgoto(CM, destcol, destline), 0, putch);
 	else
 		plod(0);
+#endif
 	outline = destline;
 	outcol = destcol;
 }
@@ -940,8 +956,18 @@ flusho(void)
 {
 
 	if (obp != obuf) {
+#ifdef VI_LIBRARY
+		int n;
+
+		n = obp - obuf;
+		obp = obuf;
+		if (ultibo_vi_write((const unsigned char *)obuf,
+				(unsigned int)n) != 0)
+			(void)exitex(1);
+#else
 		write(1, obuf, obp - obuf);
 		obp = obuf;
+#endif
 	}
 }
 
@@ -1063,7 +1089,11 @@ void
 sTTY(int i)
 {
 
+#ifndef VI_LIBRARY
 	tcsetattr(i, TCSADRAIN, &tty);
+#else
+	(void)i;
+#endif
 }
 
 /*
@@ -1120,6 +1150,9 @@ pstop(void)
 void
 ttcharoff(void)
 {
+#ifdef VI_LIBRARY
+	/* Telnet input is managed by the Ultibo shell. */
+#else
 #ifdef	_PC_VDISABLE
 	long vdis;
 
@@ -1169,6 +1202,7 @@ ttcharoff(void)
 	if (tty.c_cc[VSTOP] != CTRL('s'))
 		tty.c_cc[VSTOP] = vdis;
 # endif
+#endif /* !VI_LIBRARY */
 }
 
 /*
@@ -1179,6 +1213,14 @@ ostart(void)
 {
 	struct termios f;
 
+#ifdef VI_LIBRARY
+	intty = 1;
+	normtty++;
+	f = tty;
+	tostart();
+	pfast |= 2;
+	return f;
+#else
 	if (!intty)
 		error(catgets(catd, 1, 120,
 				"Open and visual must be used interactively"));
@@ -1202,6 +1244,7 @@ ostart(void)
 	tostart();
 	pfast |= 2;
 	return (f);
+#endif
 }
 
 /* actions associated with putting the terminal in open mode */
@@ -1210,6 +1253,7 @@ tostart(void)
 {
 	putpad(VS);
 	putpad(KS);
+#ifndef VI_LIBRARY
 	if (!value(MESG)) {
 		if (ttynbuf[0] == 0) {
 			register char *tn;
@@ -1238,6 +1282,7 @@ tostart(void)
 						);
 		}
 	}
+#endif
 }
 
 /*
@@ -1259,8 +1304,10 @@ tostop(void)
 {
 	putpad(VE);
 	putpad(KE);
+#ifndef VI_LIBRARY
 	if (!value(MESG) && ttynbuf[0]>1)
 		chmod(ttynbuf, ttymesg);
+#endif
 }
 
 /*
@@ -1285,10 +1332,14 @@ setty(struct termios f)
 	struct termios ot;
 	ot = tty;
 
+#ifdef VI_LIBRARY
+	tty = f;
+#else
 	if (tty.c_lflag & ICANON)
 		ttcharoff();
 	tty = f;
 	sTTY(1);
+#endif
 	return (ot);
 }
 
@@ -1296,7 +1347,11 @@ void
 gTTY(int i)
 {
 
+#ifndef VI_LIBRARY
 	tcgetattr(i, &tty);
+#else
+	(void)i;
+#endif
 }
 
 /*

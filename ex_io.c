@@ -296,7 +296,11 @@ gglob(struct glob *gp)
 	int nleft = NCARGS;
 
 	gp->argc0 = 0;
+#ifdef VI_LIBRARY
+	{	/* Treat wildcard characters literally; no shell is available. */
+#else
 	if (gscan() == 0) {
+#endif
 		register char *v = genbuf + 5;		/* strlen("echo ") */
 
 		for (;;) {
@@ -313,6 +317,7 @@ gglob(struct glob *gp)
 		*argv = 0;
 		return;
 	}
+#ifndef VI_LIBRARY
 	if (pipe(pvec) < 0)
 		error(catgets(catd, 1, 82, "Can't make pipe to glob"));
 	pid = fork();
@@ -362,6 +367,7 @@ gglob(struct glob *gp)
 	waitfor();
 	if (gp->argc0 == 0)
 		error(catgets(catd, 1, 86, "No match"));
+#endif
 }
 
 /*
@@ -794,7 +800,11 @@ cre:
 /*
 		synctmp();
 */
+#ifdef VI_LIBRARY
+		io = open(file, O_WRONLY|O_CREAT|O_TRUNC, 0666);
+#else
 		io = creat(file, 0666);
+#endif
 		if (io < 0)
 			syserror();
 		writing = 1;
@@ -879,6 +889,11 @@ getfile(void)
 				continue;
 		}
 #endif
+		/* Ultibo files use CRLF; keep CR out of the editor's line text. */
+#ifdef VI_LIBRARY
+		if (c == '\n' && lp > linebuf && lp[-1] == '\r')
+			lp--;
+#endif
 		*lp++ = c;
 	} while (c != '\n');
 	*--lp = 0;
@@ -912,25 +927,34 @@ putfile(int isfilter)
 	}
 	nib = bsize;
 	fp = genbuf;
+	/* Append one byte, flushing the output buffer when it is full. */
+#define PUTFILE_BYTE(ch) do { \
+	if (--nib < 0) { \
+		nib = fp - genbuf; \
+		if (write(io, genbuf, nib) != nib) \
+			wrerror(); \
+		cntch += nib; \
+		nib = bsize - 1; \
+		fp = genbuf; \
+	} \
+	*fp++ = (ch); \
+} while (0)
 	do {
 		getline(*a1++);
 		lp = linebuf;
 		for (;;) {
-			if (--nib < 0) {
-				nib = fp - genbuf;
-				if (write(io, genbuf, nib) != nib) {
-					wrerror();
-				}
-				cntch += nib;
-				nib = bsize - 1;
-				fp = genbuf;
-			}
-			if ((*fp++ = *lp++) == 0) {
-				fp[-1] = '\n';
+			int c = *lp++;
+			if (c == 0) {
+#ifdef VI_LIBRARY
+				PUTFILE_BYTE('\r');
+#endif
+				PUTFILE_BYTE('\n');
 				break;
 			}
+			PUTFILE_BYTE(c);
 		}
 	} while (a1 <= addr2);
+#undef PUTFILE_BYTE
 	nib = fp - genbuf;
 	if (write(io, genbuf, nib) != nib) {
 		wrerror();

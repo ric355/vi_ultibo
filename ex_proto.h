@@ -438,6 +438,10 @@ extern void trapalarm(int);
 extern int fastpeekkey(void);
 /* ex_vmain.c */
 extern void vmain(void);
+#ifdef VI_LIBRARY
+extern int vi_library_exit(int);
+extern int vi_starting;
+#endif
 extern void grabtag(void);
 extern void prepapp(void);
 extern void vremote(int, void (*)(int), int);

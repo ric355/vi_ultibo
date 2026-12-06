@@ -259,10 +259,60 @@ SRC5	= ex_vops.c ex_vops2.c ex_vops3.c ex_vput.c ex_vwind.c
 SRC6	= printf.c expreserve.c exrecover.c ex_version.c
 SRC7	= mapmalloc.c malloc.c
 
+# Cross-build settings for the Ultibo visual editor library.  Override these
+# on the make command line when the Ultibo toolchain uses different names or
+# ABI flags, e.g. VI_CC=arm-none-eabi-gcc VI_AR=arm-none-eabi-ar.
+VI_CC		?= arm-none-eabi-gcc
+VI_AR		?= arm-none-eabi-ar
+VI_RANLIB	?= arm-none-eabi-ranlib
+# Match the Pi 3 rule in Makefile.ultibo (kernel7.img).  Override these when
+# building for another Ultibo target.
+VI_FLOAT_ABI	?= hard
+VI_ARCH_FLAGS	?= -DAARCH=32 -mcpu=cortex-a7 -marm -mfpu=neon-vfpv4 \
+		-mfloat-abi=$(VI_FLOAT_ABI)
+VI_BUILD_DIR	?= build/ultibo
+VI_LIBRARY	?= libvi.a
+VI_CFLAGS	?= -O2 -Wall -fsigned-char -g
+VI_FEATURES	?= -DLISPCODE -DCHDIR -DFASTTAG -DUCVISUAL -DBIT8
+VI_RUNTIME_DEFINES	?= -D__DYNAMIC_REENT__ -D__LARGE64_FILES \
+		-D_REENT_BACKWARD_BINARY_COMPAT -D_POSIX_THREADS \
+		-DFD_SETSIZE=1024 -D__ultibo__ -U__unix__ -U__linux__
+VI_CPPFLAGS	?= -DVI_LIBRARY $(VI_FEATURES) $(CHARSET) $(OSTYPE) \
+		$(LARGEF) $(RECOVER) $(LANGMSG) $(REINC) $(VI_RUNTIME_DEFINES)
+VI_EDITOR_SRCS	= $(SRC1) $(SRC2) $(SRC3) $(SRC4) $(SRC5) \
+		ex_extern.c printf.c ex_version.c
+VI_TERMLIB_SRCS	= libterm/termcap.c libterm/tgoto.c libterm/tputs.c
+VI_UXRE_SRCS	= libuxre/bracket.c libuxre/_collelem.c \
+		libuxre/_collmult.c libuxre/regcomp.c libuxre/regdfa.c \
+		libuxre/regerror.c libuxre/regexec.c libuxre/regfree.c \
+		libuxre/regnfa.c libuxre/regparse.c libuxre/stubs.c
+VI_SRCS		= $(VI_EDITOR_SRCS) $(VI_TERMLIB_SRCS) $(VI_UXRE_SRCS)
+VI_OBJS		= $(addprefix $(VI_BUILD_DIR)/,$(VI_SRCS:.c=.o))
+
 .SUFFIXES: .o .c
 .c.o: ; $(CC) $(CCFLAGS) -c $<
 
 all: $(RETGT) exrecover expreserve ex
+
+# Build a self-contained static archive for the Ultibo visual editor.  Keep
+# these objects separate from the native ex build because VI_LIBRARY changes
+# editor input/output and exit handling at compile time.
+.PHONY: vi-library clean-vi-library
+vi-library: $(VI_LIBRARY)
+
+$(VI_LIBRARY): $(VI_OBJS)
+	$(VI_AR) rcs $@ $(VI_OBJS)
+	$(VI_RANLIB) $@
+
+$(VI_BUILD_DIR)/%.o: %.c config.h ex.h ex_proto.h ex_vars.h vi_port.h vi_termios_compat.h
+	@mkdir -p $(dir $@)
+	$(VI_CC) $(VI_ARCH_FLAGS) $(VI_CFLAGS) $(VI_CPPFLAGS) -std=gnu99 \
+		$(if $(filter libterm/%,$<),-DCM_N -DCM_GT -DCM_B -DCM_D,) \
+		$(if $(filter libuxre/%,$<),-Ilibuxre,) \
+		-I. -Ilibterm -c $< -o $@
+
+clean-vi-library:
+	rm -rf $(VI_BUILD_DIR) $(VI_LIBRARY)
 
 ex: $(TLIB) $(OBJS)
 	@echo "cc is " $(CC)

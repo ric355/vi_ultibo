@@ -90,6 +90,9 @@ static char sccsid[] = "@(#)ex_data.c	1.14 (gritter) 11/23/04";
  * These initializations are done char by char instead of as strings
  * to confuse xstr so it will leave them alone.
  */
+#ifdef VI_LIBRARY
+char	direct[ONMSZ] = { 'C', ':', '\\' };
+#else
 #ifdef	notdef
 char	direct[ONMSZ] =
 	{'/', 't', 'm', 'p'}; 
@@ -97,6 +100,7 @@ char	direct[ONMSZ] =
 char	direct[ONMSZ] =
 	{'/', 'v', 'a', 'r', '/', 't', 'm', 'p' }; 
 #endif
+#endif /* !VI_LIBRARY */
 char	paragraphs[ONMSZ] = {
 	'I', 'P', 'L', 'P', 'P', 'P', 'Q', 'P',		/* -ms macros */
 	'P', ' ', 'L', 'I',				/* -mm macros */

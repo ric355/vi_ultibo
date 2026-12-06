@@ -779,7 +779,12 @@ substitute:
 				vop();
 				pflag = 0;
 				nochng();
+#ifdef VI_LIBRARY
+				cleanup(1);
+				exitex(0);
+#else
 				continue;
+#endif
 			}
 /* v */
 			tail("v");
