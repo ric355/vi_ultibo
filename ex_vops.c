@@ -83,6 +83,11 @@ static char sccsid[] = "@(#)ex_vops.c	1.26 (gritter) 1/13/05";
 #include "ex_tty.h"
 #include "ex_vis.h"
 
+#ifdef VI_LIBRARY
+int vi_redraw_pending;
+int vi_redraw_screen_cleared;
+#endif
+
 /*
  * This file defines the operation sequences which interface the
  * logical changes to the file buffer with the internal and external
@@ -438,6 +443,9 @@ vdelete(int c)
 {
 	register char *cp;
 	register int i;
+#ifdef VI_LIBRARY
+	int olddepth, newdepth;
+#endif
 
 	if (wdot) {
 		if (wcursor) {
@@ -468,6 +476,10 @@ vdelete(int c)
 		return;
 	}
 	i = vdcMID();
+#ifdef VI_LIBRARY
+	/* DEPTH(vcline) is the cached screen image height and can be stale. */
+	olddepth = vdepth();
+#endif
 	cp = cursor;
 	setDEL();
 	CP(cp, wcursor);
@@ -479,9 +491,24 @@ vdelete(int c)
 		return;
 	}
 	physdc(column(cursor + skipleft(linebuf, cursor)), i);
+#ifdef VI_LIBRARY
+	newdepth = vdepth();
 	DEPTH(vcline) = 0;
+	if (newdepth < olddepth) {
+		/*
+		 * Defer the full repaint until the operator has cleared its
+		 * range state.  Redrawing from inside vdelete can render the
+		 * current line incorrectly while wdot/wcursor are still set.
+		 */
+		vi_redraw_pending = 1;
+	} else {
+		vreopen(LINE(vcline), lineDOT(), vcline);
+		vsyncCL();
+	}
+#else
 	vreopen(LINE(vcline), lineDOT(), vcline);
 	vsyncCL();
+#endif
 	vsetcurs(cp);
 }
 

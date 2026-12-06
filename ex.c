@@ -83,13 +83,15 @@ static char sccsid[] = "@(#)ex.c	1.36 (gritter) 2/13/05";
 
 /* from ex.c	7.5.1.1 (Berkeley) 8/12/86 */
 
+#ifdef VI_LIBRARY
+#include "vi_port.h"
+#endif
 #include "ex.h"
 #include "ex_argv.h"
 #include "ex_temp.h"
 #include "ex_tty.h"
 #ifdef VI_LIBRARY
 #include "ex_vis.h"
-#include "vi_port.h"
 #endif
 
 #ifdef TRACE

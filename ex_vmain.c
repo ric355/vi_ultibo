@@ -180,6 +180,22 @@ vmain(void)
 				vsync(WTOP);
 			vfixcurs();
 		}
+#ifdef VI_LIBRARY
+		/*
+		 * A wrapped line may shrink during an operator.  Redraw at the
+		 * next command boundary, after operator state such as wcursor has
+		 * been cleared, just as the interactive ^L path does.
+		 */
+		if (vi_redraw_pending) {
+			vi_redraw_pending = 0;
+			vclear();
+			vdirty(0, vcnt);
+			vi_redraw_screen_cleared = 1;
+			vredraw(WTOP);
+			vi_redraw_screen_cleared = 0;
+			vfixcurs();
+		}
+#endif
 
 		/*
 		 * Gobble up counts and named buffer specifications.
@@ -285,6 +301,9 @@ reread:
 			if (c == CTRL('l') || (KR && *KR==CTRL('l'))) {
 				vclear();
 				vdirty(0, vcnt);
+#ifdef VI_LIBRARY
+				vi_redraw_screen_cleared = 1;
+#endif
 			}
 			if (state != VISUAL) {
 				/*
@@ -295,9 +314,16 @@ reread:
 				vclean();
 				vcnt = 0;
 				vmoveto(dot, cursor, 0);
+#ifdef VI_LIBRARY
+				vi_redraw_screen_cleared = 0;
+#endif
 				continue;
 			}
 			vredraw(WTOP);
+#ifdef VI_LIBRARY
+			if (c == CTRL('l') || (KR && *KR==CTRL('l')))
+				vi_redraw_screen_cleared = 0;
+#endif
 			/*
 			 * Weird glitch -- when we enter visual
 			 * in a very small window we may end up with

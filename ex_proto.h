@@ -441,6 +441,8 @@ extern void vmain(void);
 #ifdef VI_LIBRARY
 extern int vi_library_exit(int);
 extern int vi_starting;
+extern int vi_redraw_pending;
+extern int vi_redraw_screen_cleared;
 #endif
 extern void grabtag(void);
 extern void prepapp(void);

@@ -727,14 +727,20 @@ vredraw(register int p)
 		 * Delete junk between displayed lines.
 		 */
 		if (LINE(l) != LINE(l + 1) && LINE(l) != p) {
-			if (anydl == 0 && DB && CD) {
-				hold = oldhold;
-				vclrech(0);
-				anydl = 1;
-				hold |= HOLDECH;
-				heldech = 0;
+#ifdef VI_LIBRARY
+			if (!vi_redraw_screen_cleared) {
+#endif
+				if (anydl == 0 && DB && CD) {
+					hold = oldhold;
+					vclrech(0);
+					anydl = 1;
+					hold |= HOLDECH;
+					heldech = 0;
+				}
+				vdellin(p, LINE(l) - p, l);
+#ifdef VI_LIBRARY
 			}
-			vdellin(p, LINE(l) - p, l);
+#endif
 		}
 
 		/*
