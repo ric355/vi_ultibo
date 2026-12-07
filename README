@@ -1,3 +1,120 @@
+# What is it?
+
+This is a port of ex/vi (actually only the visual part vi  is available) to the Ultibo platform. It is able to run inside a telnet session configured to run a VT100 terminal emulation.
+
+The code for this port originates from:
+https://ex-vi.sourceforge.net/
+
+To give you an idea of why I did this: I use the Ultibo shell a lot during application development to do things like query the contents of configuration files. While you can do that with the Ultibo 'type' command (aka unix 'cat') you can't edit stuff without an editor. I've had a very naive version of vi for a long time but it lacked some basic features such as long line support. So I ported a proper implementation over.
+
+As the sources I have used are under a free license, I'm making my version public too.
+
+# How to use
+
+You will need to add a Pascal unit (called vishell) and link a library into your project, and introduce some form of networking (either wired or wireless) so that you can access the telnet shell. 
+
+You will also need the relevant shell units included plus the syscalls unit. The syscalls unit provides the standard C library for libvi.a, since the vi source code is C. If you get a whole load of linker errors for things like memset, then you've probably forgotten to add the syscalls unit.
+
+Normally VI is created as a process but this concept does not exist in an Ultibo application, so instead vi becomes a function call that is handled by the Pascal unit, through the TViShellCommand class, which creates a new command "vi" in the telnet shell.
+
+Therefore, once everything is built you can telnet to your process and enter vi \<filename\> (or just vi by itself for an empty unnamed file).
+
+```
+Ultibo Core (Release: Beetroot Version: 2.6.167 Date: 8 December 2025)
+ (Type HELP for a list of available commands)
+>info vi
+VI - Vi [<filename>] - open a file for editing.
+   Ported from the original source at https://ex-vi.sourceforge.net/
+>help vi
+VI command help
+
+Vi [<filename>] - open a file for editing.
+   <filename> is optional. Without, opens a blank file.
+   See pretty much any vi help on the internet for how to use
+   Ported from the original source at https://ex-vi.sourceforge.net/
+>
+
+```
+```
+Ultibo Core (Release: Beetroot Version: 2.6.167 Date: 8 December 2025)
+ (Type HELP for a list of available commands)
+
+C:\>vi test.txt
+```
+
+```
+This is a test text file
+it has got 3 lines in it
+this is the last line.
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+~
+```
+
+
+
+For a command reference, look at the original documentation. It's an early version of vi so doesn't have masses of features although it is compact and has most stuff you'll need.
+
+Note that I use 'putty' as my terminal emulator. I have it set up as a VT100 terminal. You must set your terminal size to 80 by 24 characters, but if you want to change this you can edit vishell.pas to set the number of rows and columns returned in the callback. It won't work properly if you have a terminal of the wrong size.
+
+
+
+## Example code
+
+Note that this code is only what is needed to get vishell and the library included. You will also need to add in the relevant networking units (and initialisation in the case of wifi) so that you can actually achieve a telnet session.
+
+I'm going to assume you have an existing project with network support already enabled, and tell you what you need to add.
+
+```
+Add these units to the uses clause of your application:
+  vishell,
+  shell,
+  shellfilesystem,
+  shellupdate,
+  remoteShell,
+  syscalls
+```
+
+You will then need to make sure you've got vishell.pas in your unit search path, and libvi.a in your library search path. These two files are in the release.
+
+## Targets
+
+I have compiled and tested on a Pi ZeroW, Pi3, Pi Zero2W, and Pi4. For a Pi Zero2W, use the Pi3 library as it's the same SOC. The release contains the libraries for each of these in separate sub-folders. Make sure you link with the correct one for your target.
+
+# How does it work?
+
+The original source has a small amount of code added to it so that it can support Ultibo. This includes going straight to visual mode, and handling a few special cases now that it's a library instead of a process. A high percentage of the code remains the same though, including all of the command handling and display code.
+
+If you want to see what was actually changed, look at the commit history. The initial commit is the original source code, and the rest are the alterations made to port it to a callable function from Ultibo.
+
+The vishell unit provides three interface layer functions. These are called by the library to interact with the Ultibo application:
+```
+ultibo_vi_read_key - is called by the library when it is waiting for you to press a key.
+ultibo_vi_write - is called by the library when it wants to write bytes to the terminal
+ultibo_vi_get_screen_size - is called by the library when it wants to know the number of rows and columns the terminal has
+```
+
+That last one is why you must make sure your terminal size matches what the application is reporting. Most terminal emulators allow you to specify the number of rows and columns required. Altough the telnet protocol allows the telnet server to query the size of the terminal connected to it, this is not currently supported in Ultibo. Of ccourse even if it were supported you would also need to be using a terminal emulator that supports the process.
+
+Below is the original readme contents. Some of it is no longer relevant to this particular port.
+
 Welcome to the ex/vi port!
 ==========================
 
