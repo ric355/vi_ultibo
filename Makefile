@@ -265,13 +265,13 @@ SRC7	= mapmalloc.c malloc.c
 VI_CC		?= arm-none-eabi-gcc
 VI_AR		?= arm-none-eabi-ar
 VI_RANLIB	?= arm-none-eabi-ranlib
-# Match the Pi 3 rule in Makefile.ultibo (kernel7.img).  Override these when
-# building for another Ultibo target.
+# Pi 3 / Zero 2 W target (kernel7.img).  Override these when building for
+# another Ultibo target.
 VI_FLOAT_ABI	?= hard
 VI_ARCH_FLAGS	?= -DAARCH=32 -mcpu=cortex-a7 -marm -mfpu=neon-vfpv4 \
 		-mfloat-abi=$(VI_FLOAT_ABI)
-VI_BUILD_DIR	?= build/ultibo
-VI_LIBRARY	?= libvi.a
+VI_BUILD_DIR	?= build/pi3
+VI_LIBRARY	?= $(VI_BUILD_DIR)/libvi.a
 VI_CFLAGS	?= -O2 -Wall -fsigned-char -g
 VI_FEATURES	?= -DLISPCODE -DCHDIR -DFASTTAG -DUCVISUAL -DBIT8
 VI_RUNTIME_DEFINES	?= -D__DYNAMIC_REENT__ -D__LARGE64_FILES \
@@ -280,7 +280,7 @@ VI_RUNTIME_DEFINES	?= -D__DYNAMIC_REENT__ -D__LARGE64_FILES \
 VI_CPPFLAGS	?= -DVI_LIBRARY $(VI_FEATURES) $(CHARSET) $(OSTYPE) \
 		$(LARGEF) $(RECOVER) $(LANGMSG) $(REINC) $(VI_RUNTIME_DEFINES)
 VI_EDITOR_SRCS	= $(SRC1) $(SRC2) $(SRC3) $(SRC4) $(SRC5) \
-		ex_extern.c printf.c ex_version.c
+		ex_extern.c printf.c ex_version.c vi_port.c
 VI_TERMLIB_SRCS	= libterm/termcap.c libterm/tgoto.c libterm/tputs.c
 VI_UXRE_SRCS	= libuxre/bracket.c libuxre/_collelem.c \
 		libuxre/_collmult.c libuxre/regcomp.c libuxre/regdfa.c \
@@ -294,11 +294,28 @@ VI_OBJS		= $(addprefix $(VI_BUILD_DIR)/,$(VI_SRCS:.c=.o))
 
 all: $(RETGT) exrecover expreserve ex
 
-# Build a self-contained static archive for the Ultibo visual editor.  Keep
-# these objects separate from the native ex build because VI_LIBRARY changes
-# editor input/output and exit handling at compile time.
-.PHONY: vi-library clean-vi-library
-vi-library: $(VI_LIBRARY)
+# Build a self-contained static archive for the Pi 3 / Zero 2 W Ultibo visual
+# editor.  Keep these objects separate from the native ex build because
+# VI_LIBRARY changes editor input/output and exit handling at compile time.
+.PHONY: vi-library-pi3 clean-vi-library-pi3 vi-library-pi0w \
+	clean-vi-library-pi0w vi-library-pi4 clean-vi-library-pi4 \
+	vi-library clean-vi-library
+vi-library-pi3: $(VI_LIBRARY)
+
+# Raspberry Pi Zero W uses the ARM1176JZF-S (ARMv6) core and VFPv2.
+# Build recursively so the Pi 0 settings cannot reuse Pi 3 objects.
+vi-library-pi0w:
+	$(MAKE) VI_ARCH_FLAGS="-DAARCH=32 -mcpu=arm1176jzf-s -marm -mfpu=vfp -mfloat-abi=hard" \
+		VI_BUILD_DIR=build/pi0w VI_LIBRARY=build/pi0w/libvi.a vi-library
+
+# Pi 4 kernel7l is built as 32-bit ARMv7-A.  Tune for the Cortex-A72 while
+# limiting generated instructions and NEON/VFP code to the ARMv7 extensions.
+vi-library-pi4:
+	$(MAKE) VI_ARCH_FLAGS="-DAARCH=32 -march=armv7-a -mtune=cortex-a72 -marm -mfpu=neon-vfpv4 -mfloat-abi=hard" \
+		VI_BUILD_DIR=build/pi4 VI_LIBRARY=build/pi4/libvi.a vi-library
+
+# Keep the original target name as a compatibility alias.
+vi-library: vi-library-pi3
 
 $(VI_LIBRARY): $(VI_OBJS)
 	$(VI_AR) rcs $@ $(VI_OBJS)
@@ -311,8 +328,18 @@ $(VI_BUILD_DIR)/%.o: %.c config.h ex.h ex_proto.h ex_vars.h vi_port.h vi_termios
 		$(if $(filter libuxre/%,$<),-Ilibuxre,) \
 		-I. -Ilibterm -c $< -o $@
 
-clean-vi-library:
+clean-vi-library-pi3:
 	rm -rf $(VI_BUILD_DIR) $(VI_LIBRARY)
+
+clean-vi-library-pi0w:
+	$(MAKE) VI_BUILD_DIR=build/pi0w VI_LIBRARY=build/pi0w/libvi.a \
+		clean-vi-library-pi3
+
+clean-vi-library-pi4:
+	$(MAKE) VI_BUILD_DIR=build/pi4 VI_LIBRARY=build/pi4/libvi.a \
+		clean-vi-library-pi3
+
+clean-vi-library: clean-vi-library-pi3
 
 ex: $(TLIB) $(OBJS)
 	@echo "cc is " $(CC)
