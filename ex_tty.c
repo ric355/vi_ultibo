@@ -286,15 +286,16 @@ setsize(void)
 #endif
 
 #ifdef VI_LIBRARY
-	if (ultibo_vi_get_screen_size(&rows, &columns) == 0 &&
-			rows > 0 && rows <= 32767 &&
-			columns > 0 && columns <= 32767) {
-		TLINES = (short)rows;
-		TCOLUMNS = (short)columns;
-	} else {
-		TLINES = 24;
-		TCOLUMNS = 80;
+	rows = 24;
+	columns = 80;
+	if (ultibo_vi_get_screen_size(&rows, &columns) != 0 ||
+			rows == 0 || rows > 32767 ||
+			columns == 0 || columns > 32767) {
+		rows = 24;
+		columns = 80;
 	}
+	TLINES = (short)rows;
+	TCOLUMNS = (short)columns;
 #else
 	char *e;
 

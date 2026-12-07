@@ -280,7 +280,7 @@ VI_RUNTIME_DEFINES	?= -D__DYNAMIC_REENT__ -D__LARGE64_FILES \
 VI_CPPFLAGS	?= -DVI_LIBRARY $(VI_FEATURES) $(CHARSET) $(OSTYPE) \
 		$(LARGEF) $(RECOVER) $(LANGMSG) $(REINC) $(VI_RUNTIME_DEFINES)
 VI_EDITOR_SRCS	= $(SRC1) $(SRC2) $(SRC3) $(SRC4) $(SRC5) \
-		ex_extern.c printf.c ex_version.c vi_port.c
+		ex_extern.c printf.c ex_version.c
 VI_TERMLIB_SRCS	= libterm/termcap.c libterm/tgoto.c libterm/tputs.c
 VI_UXRE_SRCS	= libuxre/bracket.c libuxre/_collelem.c \
 		libuxre/_collmult.c libuxre/regcomp.c libuxre/regdfa.c \
