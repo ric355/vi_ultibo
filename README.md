@@ -92,7 +92,7 @@ Add these units to the uses clause of your application:
   syscalls
 ```
 
-You will then need to make sure you've got vishell.pas in your unit search path, and libvi.a in your library search path. These two files are in the release.
+You will then need to make sure you've got vishell.pas in your unit search path, and libvi.a in your library search path. These two files are in the release. vishell.pas imports the library but the one it imports is dictated by whatever your library search path is pointing to.
 
 ## Targets
 
